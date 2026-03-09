@@ -300,28 +300,42 @@ class GIW_Publisher{
 
             if( $item_props[ 'type' ] == 'directory' ){
 
-                $directory_post = false;
+                $is_hierarchical = is_post_type_hierarchical( $this->post_type );
                 $item_slug_clean = sanitize_title( $item_slug );
 
-                if( array_key_exists( $item_slug_clean, $existing_posts ) ){
-                    $directory_post = $existing_posts[ $item_slug_clean ][ 'id' ];
+                if( $is_hierarchical ){
+                    // Hierarchical types (page): create directory post as parent
+                    $directory_post = false;
 
-                    $index_props = array_key_exists( 'index', $item_props[ 'items' ] ) ? $item_props[ 'items' ][ 'index' ] : false;
-                    $this->create_post( $directory_post, $item_slug, $index_props, $parent );
+                    if( array_key_exists( $item_slug_clean, $existing_posts ) ){
+                        $directory_post = $existing_posts[ $item_slug_clean ][ 'id' ];
 
-                }else{
-                    
-                    // If index posts exists for the directory
-                    if( array_key_exists( 'index', $item_props[ 'items' ] ) ){
-                        $index_props = $item_props[ 'items' ][ 'index' ];
-                        $directory_post = $this->create_post( 0, $item_slug, $index_props, $parent );
+                        $index_props = array_key_exists( 'index', $item_props[ 'items' ] ) ? $item_props[ 'items' ][ 'index' ] : false;
+                        $this->create_post( $directory_post, $item_slug, $index_props, $parent );
+
                     }else{
-                        $directory_post = $this->create_post( 0, $item_slug, false, $parent );
+
+                        if( array_key_exists( 'index', $item_props[ 'items' ] ) ){
+                            $index_props = $item_props[ 'items' ][ 'index' ];
+                            $directory_post = $this->create_post( 0, $item_slug, $index_props, $parent );
+                        }else{
+                            $directory_post = $this->create_post( 0, $item_slug, false, $parent );
+                        }
+
                     }
 
-                }
+                    $this->create_posts( $item_props[ 'items' ], $directory_post );
 
-                $this->create_posts( $item_props[ 'items' ], $directory_post );
+                }else{
+                    // Flat types (post): skip directory stub, publish index as normal post, recurse with same parent
+                    if( array_key_exists( 'index', $item_props[ 'items' ] ) ){
+                        $index_props = $item_props[ 'items' ][ 'index' ];
+                        $post_id = array_key_exists( $item_slug_clean, $existing_posts ) ? $existing_posts[ $item_slug_clean ][ 'id' ] : 0;
+                        $this->create_post( $post_id, $item_slug, $index_props, $parent );
+                    }
+
+                    $this->create_posts( $item_props[ 'items' ], $parent );
+                }
 
             }
 
