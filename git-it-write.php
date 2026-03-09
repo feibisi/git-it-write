@@ -5,10 +5,10 @@ Plugin URI: https://feicode.com/WenPai-org/git-it-write
 Description: Publish markdown files present in a Forgejo repository as posts to WordPress automatically
 Author: Aakash Chakravarthy
 Author URI: https://www.aakashweb.com/
-Version: 2.0
+Version: 3.0
 */
 
-define( 'GIW_VERSION', '2.0' );
+define( 'GIW_VERSION', '3.0' );
 define( 'GIW_PATH', plugin_dir_path( __FILE__ ) ); // All have trailing slash
 define( 'GIW_ADMIN_URL', trailingslashit( plugin_dir_url( __FILE__ ) . 'admin' ) );
 
@@ -18,6 +18,9 @@ final class Git_It_Write{
 
         self::includes();
 
+        // Register deactivation hook to clean up cron.
+        register_deactivation_hook( __FILE__, array( __CLASS__, 'deactivate' ) );
+
     }
 
     public static function includes(){
@@ -25,15 +28,36 @@ final class Git_It_Write{
         require __DIR__ . '/vendor/autoload.php';
 
         require_once( GIW_PATH . 'includes/utilities.php' );
-        require_once( GIW_PATH . 'includes/repository.php' );
         require_once( GIW_PATH . 'includes/publisher.php' );
         require_once( GIW_PATH . 'includes/publish-handler.php' );
         require_once( GIW_PATH . 'includes/parsedown.php' );
         require_once( GIW_PATH . 'includes/webhook.php' );
         require_once( GIW_PATH . 'includes/shortcodes.php' );
 
+        if( self::is_local_mode() ){
+            require_once( GIW_PATH . 'includes/local-repository.php' );
+            require_once( GIW_PATH . 'includes/repo-config.php' );
+            require_once( GIW_PATH . 'includes/discovery.php' );
+            require_once( GIW_PATH . 'includes/sync.php' );
+            GIW_Sync::init();
+
+            if( defined( 'WP_CLI' ) && WP_CLI ){
+                require_once( GIW_PATH . 'includes/cli.php' );
+            }
+        }else{
+            require_once( GIW_PATH . 'includes/repository.php' );
+        }
+
         require_once( GIW_PATH . 'admin/admin.php' );
 
+    }
+
+    /**
+     * Check if local file mode is active (base_directory is set).
+     */
+    public static function is_local_mode(){
+        $settings = self::general_settings();
+        return !empty( $settings['base_directory'] );
     }
 
     public static function default_config(){
@@ -53,7 +77,13 @@ final class Git_It_Write{
         return array(
             'webhook_secret' => '',
             'forgejo_url' => '',
-            'forgejo_access_token' => ''
+            'forgejo_access_token' => '',
+            // Local mode settings
+            'base_directory' => '',
+            'default_post_type' => 'post',
+            'default_post_author' => 1,
+            'sync_interval' => 'hourly',
+            'target_blog_id' => 0,
         );
     }
 
@@ -84,6 +114,12 @@ final class Git_It_Write{
 
         return wp_parse_args( $settings, $default_settings );
 
+    }
+
+    public static function deactivate(){
+        if( class_exists( 'GIW_Sync' ) ){
+            GIW_Sync::unschedule();
+        }
     }
 
 }

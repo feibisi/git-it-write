@@ -18,7 +18,9 @@ class GIW_Parsedown extends ParsedownExtra{
         'custom_fields' => array(),
         'featured_image' => '',
         'stick_post' => '',
-        'skip_file' => ''
+        'skip_file' => '',
+        'seo_title' => '',
+        'seo_description' => '',
     );
 
     public $uploaded_images = array();

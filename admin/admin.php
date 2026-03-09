@@ -28,7 +28,7 @@ class GIW_Admin{
 
             wp_enqueue_script( 'jquery' );
             wp_enqueue_script( 'sc-admin-js', GIW_ADMIN_URL . '/js/script.js', array( 'jquery' ), GIW_VERSION );
-        
+
         }
 
     }
@@ -43,10 +43,10 @@ class GIW_Admin{
         echo '<div id="main">';
 
         echo '<div id="content">';
-        
+
         $g = self::clean_get();
         $action = isset( $g[ 'action' ] ) ? $g[ 'action' ] : 'manage';
-        
+
         if( $action != 'manage' ){
             echo '<p class="toolbar">';
             echo '<a href="' . esc_url( self::link() ) . '" class="button"><span class="dashicons dashicons-arrow-left-alt"></span>Back</a>';
@@ -55,23 +55,31 @@ class GIW_Admin{
         }
 
         if( $action == 'manage' || empty( $action ) ){
-            self::manage_repo();
+            if( Git_It_Write::is_local_mode() ){
+                self::manage_local();
+            }else{
+                self::manage_repo();
+            }
         }
-        
+
         if( $action == 'edit' ){
             self::edit_repo();
         }
-        
+
         if( $action == 'new' ){
             self::new_repo();
         }
-        
+
         if( $action == 'delete' ){
             self::delete_repo();
         }
 
         if( $action == 'pull' ){
             self::pull_posts();
+        }
+
+        if( $action == 'sync' ){
+            self::sync_local();
         }
 
         if( $action == 'logs' ){
@@ -85,10 +93,157 @@ class GIW_Admin{
         echo '</div>';
 
         echo '</div>'; // #main
-        
+
         echo '</div>';  // .wrap
 
     }
+
+    // ==================== LOCAL MODE UI ====================
+
+    public static function manage_local(){
+
+        $settings   = Git_It_Write::general_settings();
+        $base_dir   = $settings['base_directory'];
+        $repos      = class_exists( 'GIW_Discovery' ) ? GIW_Discovery::discover( $base_dir ) : array();
+        $timestamps = get_option( 'giw_sync_timestamps', array() );
+
+        echo '<p class="toolbar">';
+        echo '<a href="' . esc_url( self::link( 'sync', false, array( 'target' => 'all', '_wpnonce' => wp_create_nonce( 'giw_sync_nonce' ) ) ) ) . '" class="button button-primary"><span class="dashicons dashicons-update"></span> Sync All Repositories</a>';
+        echo '<a href="' . esc_url( self::link( 'logs' ) ) . '" class="button"><span class="dashicons dashicons-text"></span> Logs</a>';
+        self::toolbar_extra();
+        echo '</p>';
+
+        echo '<h2>Discovered Repositories</h2>';
+        echo '<p class="description">Scanning: <code>' . esc_html( $base_dir ) . '</code> &mdash; ' . count( $repos ) . ' repositories found</p>';
+
+        if( empty( $repos ) ){
+            echo '<p class="description">No repositories found. Clone git repositories into the base directory above.</p>';
+        }else{
+
+            echo '<table class="wp-list-table widefat fixed striped">';
+            echo '<thead>
+                <tr>
+                    <th>Repository</th>
+                    <th>Post Type</th>
+                    <th>Folder</th>
+                    <th>Category</th>
+                    <th>Files</th>
+                    <th>Last Synced</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>';
+
+            foreach( $repos as $repo ){
+
+                $name     = $repo['name'];
+                $config   = $repo['config'];
+                $last_ts  = isset( $timestamps[ $name ] ) ? $timestamps[ $name ] : 0;
+
+                // Count markdown files.
+                $file_count = self::count_files( $repo['path'], $config['folder'] );
+
+                echo '<tr>';
+                echo '<td><strong>' . esc_html( $name ) . '</strong>';
+                if( is_readable( $repo['path'] . '/.giw.yml' ) ){
+                    echo ' <span class="dashicons dashicons-yes-alt" title="Has .giw.yml config" style="color:#46b450;"></span>';
+                }
+                echo '</td>';
+                echo '<td>' . esc_html( $config['post_type'] ) . '</td>';
+                echo '<td>' . ( empty( $config['folder'] ) ? 'Root' : esc_html( $config['folder'] ) ) . '</td>';
+                echo '<td>' . ( empty( $config['category'] ) ? '-' : esc_html( $config['category'] ) ) . '</td>';
+                echo '<td>' . intval( $file_count ) . '</td>';
+                echo '<td>' . ( $last_ts == 0 ? 'Never' : esc_html( human_time_diff( $last_ts ) ) . ' ago' ) . '</td>';
+                echo '<td>';
+                echo '<a class="button button-small" href="' . esc_url( self::link( 'sync', false, array( 'target' => $name, '_wpnonce' => wp_create_nonce( 'giw_sync_nonce' ) ) ) ) . '">Sync</a> ';
+                echo '<a class="button button-small" href="' . esc_url( self::link( 'sync', false, array( 'target' => $name, 'force' => '1', '_wpnonce' => wp_create_nonce( 'giw_sync_nonce' ) ) ) ) . '">Force Sync</a>';
+                echo '</td>';
+                echo '</tr>';
+            }
+
+            echo '</tbody>';
+            echo '</table>';
+
+        }
+
+        self::general_settings();
+
+    }
+
+    /**
+     * Handle sync action from admin UI.
+     */
+    public static function sync_local(){
+
+        $g = self::clean_get();
+
+        if( !isset( $g['target'] ) || !check_admin_referer( 'giw_sync_nonce' ) ){
+            self::print_notice( 'Invalid sync request.', 'error' );
+            return;
+        }
+
+        $target = $g['target'];
+        $force  = isset( $g['force'] ) && $g['force'] == '1';
+
+        define( 'GIW_ON_GUI', true );
+        if( $force && !defined( 'GIW_PUBLISH_FORCE' ) ){
+            define( 'GIW_PUBLISH_FORCE', true );
+        }
+
+        $settings = Git_It_Write::general_settings();
+
+        // Switch blog for multisite.
+        if( is_multisite() && !empty( $settings['target_blog_id'] ) ){
+            switch_to_blog( (int) $settings['target_blog_id'] );
+        }
+
+        echo '<h2>Syncing: ' . esc_html( $target ) . ( $force ? ' (Force)' : '' ) . '</h2>';
+        echo '<div class="log_wrap">';
+
+        if( $target === 'all' ){
+            $results = GIW_Sync::sync_all( $force );
+            echo '<p><strong>Synced ' . count( $results ) . ' repositories.</strong></p>';
+        }else{
+            $result = GIW_Publish_Handler::publish_by_dir_name( $target, $force );
+            if( $result ){
+                echo '<p><strong>Result:</strong> ' . esc_html( $result['message'] ) . '</p>';
+            }else{
+                echo '<p><strong>Repository not found: ' . esc_html( $target ) . '</strong></p>';
+            }
+        }
+
+        echo '</div>';
+
+        if( is_multisite() && !empty( $settings['target_blog_id'] ) ){
+            restore_current_blog();
+        }
+
+    }
+
+    /**
+     * Count markdown files in a repo path (optionally within a subfolder).
+     */
+    private static function count_files( $repo_path, $folder = '' ){
+        $target = rtrim( $repo_path, '/' );
+        if( !empty( $folder ) ){
+            $target .= '/' . $folder;
+        }
+        if( !is_dir( $target ) ){
+            return 0;
+        }
+        $count = 0;
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator( $target, RecursiveDirectoryIterator::SKIP_DOTS )
+        );
+        foreach( $iterator as $file ){
+            if( $file->isFile() && strtolower( $file->getExtension() ) === 'md' ){
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    // ==================== LEGACY API MODE UI ====================
 
     public static function manage_repo(){
 
@@ -136,7 +291,7 @@ class GIW_Admin{
             echo '<span><a href="' . esc_url( self::link( 'pull', $id ) ) . '">Pull posts</a> | </span>';
             echo '<span class="trash"><a href="' . esc_url( self::link( 'delete', $id, array( '_wpnonce' => wp_create_nonce( 'giw_delete_nonce' ) ) ) ) . '">Delete</a></span>';
             echo '</div>';
-            '</td>';
+            echo '</td>';
 
             echo '<td>' . ( empty( $config[ 'branch' ] ) ? 'master' : esc_html( $config[ 'branch' ] ) ) . '</td>';
             echo '<td>' . ( empty( $config[ 'folder' ] ) ? 'Root' : esc_html( $config[ 'folder' ] ) ) . '</td>';
@@ -363,36 +518,103 @@ class GIW_Admin{
 
         self::save_general_settings();
 
-        echo '<h2>General settings</h2>';
-
         $values = Git_It_Write::general_settings();
+        $is_local = Git_It_Write::is_local_mode();
+
+        echo '<h2>General settings</h2>';
 
         echo '<form method="post">';
 
         echo '<table class="form-table widefat">';
         echo '<tbody>';
 
-        echo '<tr>';
-            echo '<td style="width: 200px">Webhook secret</td>';
-            echo '<td><input type="password" class="webhook_secret" name="giw_webhook_secret" value="' . esc_attr( $values[ 'webhook_secret' ] ) . '" autocomplete="new-password" /> &nbsp;<button class="button">Toggle view</button>';
-            echo '<p class="description">Go to Forgejo repository settings &rarr; Webhooks and add a webhook for the payload URL <code>' . esc_html( rest_url( '/giw/v1/publish' ) ) . '</code> if you would like to automatically publish the changes whenever repository is updated.</p>';
-            echo '<p class="description">Select content-type as <code>application/json</code> and enter a secret text. Provide the same secret text in the above field. Select "Just the push event" for the webhook trigger. Make sure all the repositories you would like to automatically update have the same payload URL and the secret.</p>';
-            echo '</td>';
-        echo '</tr>';
-
-        echo '<tr><td colspan="2"><h4>Forgejo Connection</h4></td></tr>';
+        // ---- Local Mode Settings ----
+        echo '<tr><td colspan="2"><h4>Local File Mode</h4></td></tr>';
 
         echo '<tr>';
-            echo '<td>Forgejo URL</td>';
-            echo '<td><input type="text" name="giw_forgejo_url" value="' . esc_attr( $values[ 'forgejo_url' ] ) . '" placeholder="https://feicode.com" />';
-            echo '<p class="description">The URL of your Forgejo instance (e.g. <code>https://feicode.com</code>)</p></td>';
+            echo '<td style="width: 200px">Base directory</td>';
+            echo '<td><input type="text" name="giw_base_directory" value="' . esc_attr( $values['base_directory'] ) . '" placeholder="/www/wwwroot/site/wp-content/git-repos/" style="width:400px;" />';
+            echo '<p class="description">Absolute path to the directory containing cloned git repositories. Set this to enable local file mode (disables API mode). Leave empty for legacy API mode.</p></td>';
         echo '</tr>';
 
         echo '<tr>';
-            echo '<td>Forgejo Access Token</td>';
-            echo '<td><input type="password" name="giw_forgejo_access_token" value="' . esc_attr( $values[ 'forgejo_access_token' ] ) . '" /> &nbsp;<button class="button">Toggle view</button>';
-            echo '<p class="description">Create an access token in your Forgejo instance under Settings &rarr; Applications &rarr; Generate Token. Select <code>read:repository</code> scope.</p></td>';
+            echo '<td>Default post type</td>';
+            echo '<td>' . GIW_Utils::post_type_selector( 'giw_default_post_type', $values['default_post_type'] );
+            echo '<p class="description">Default post type for repos without <code>.giw.yml</code></p></td>';
         echo '</tr>';
+
+        echo '<tr>';
+            echo '<td>Default post author</td>';
+            echo '<td>' . wp_dropdown_users( array( 'name' => 'giw_default_post_author', 'selected' => $values['default_post_author'], 'echo' => false ) );
+            echo '<p class="description">Default author for repos without <code>.giw.yml</code></p></td>';
+        echo '</tr>';
+
+        echo '<tr>';
+            echo '<td>Sync interval</td>';
+            echo '<td>';
+            $intervals = array(
+                'every_30_minutes' => 'Every 30 minutes',
+                'hourly'           => 'Hourly',
+                'every_6_hours'    => 'Every 6 hours',
+                'every_12_hours'   => 'Every 12 hours',
+                'daily'            => 'Daily',
+            );
+            echo '<select name="giw_sync_interval">';
+            foreach( $intervals as $key => $label ){
+                echo '<option value="' . esc_attr( $key ) . '"' . selected( $values['sync_interval'], $key, false ) . '>' . esc_html( $label ) . '</option>';
+            }
+            echo '</select>';
+            echo '<p class="description">How often WP-Cron should run the automatic sync</p></td>';
+        echo '</tr>';
+
+        if( is_multisite() ){
+            echo '<tr>';
+                echo '<td>Target blog ID</td>';
+                echo '<td><input type="number" name="giw_target_blog_id" value="' . esc_attr( $values['target_blog_id'] ) . '" min="0" />';
+                echo '<p class="description">Blog ID to publish posts to in a multisite install. 0 = current site.</p></td>';
+            echo '</tr>';
+        }
+
+        // ---- Legacy API Settings (hide in local mode) ----
+        if( !$is_local ){
+
+            echo '<tr><td colspan="2"><h4>Webhook &amp; Forgejo Connection</h4></td></tr>';
+
+            echo '<tr>';
+                echo '<td>Webhook secret</td>';
+                echo '<td><input type="password" class="webhook_secret" name="giw_webhook_secret" value="' . esc_attr( $values[ 'webhook_secret' ] ) . '" autocomplete="new-password" /> &nbsp;<button class="button">Toggle view</button>';
+                echo '<p class="description">Go to Forgejo repository settings &rarr; Webhooks and add a webhook for the payload URL <code>' . esc_html( rest_url( '/giw/v1/publish' ) ) . '</code> if you would like to automatically publish the changes whenever repository is updated.</p>';
+                echo '<p class="description">Select content-type as <code>application/json</code> and enter a secret text. Provide the same secret text in the above field. Select "Just the push event" for the webhook trigger. Make sure all the repositories you would like to automatically update have the same payload URL and the secret.</p>';
+                echo '</td>';
+            echo '</tr>';
+
+            echo '<tr>';
+                echo '<td>Forgejo URL</td>';
+                echo '<td><input type="text" name="giw_forgejo_url" value="' . esc_attr( $values[ 'forgejo_url' ] ) . '" placeholder="https://feicode.com" />';
+                echo '<p class="description">The URL of your Forgejo instance (e.g. <code>https://feicode.com</code>)</p></td>';
+            echo '</tr>';
+
+            echo '<tr>';
+                echo '<td>Forgejo Access Token</td>';
+                echo '<td><input type="password" name="giw_forgejo_access_token" value="' . esc_attr( $values[ 'forgejo_access_token' ] ) . '" /> &nbsp;<button class="button">Toggle view</button>';
+                echo '<p class="description">Create an access token in your Forgejo instance under Settings &rarr; Applications &rarr; Generate Token. Select <code>read:repository</code> scope.</p></td>';
+            echo '</tr>';
+
+        }else{
+
+            // In local mode, still show webhook secret for push notifications.
+            echo '<tr><td colspan="2"><h4>Webhook (Optional)</h4></td></tr>';
+            echo '<tr>';
+                echo '<td>Webhook secret</td>';
+                echo '<td><input type="password" class="webhook_secret" name="giw_webhook_secret" value="' . esc_attr( $values['webhook_secret'] ) . '" autocomplete="new-password" /> &nbsp;<button class="button">Toggle view</button>';
+                echo '<p class="description">Payload URL: <code>' . esc_html( rest_url( '/giw/v1/publish' ) ) . '</code></p></td>';
+            echo '</tr>';
+
+            // Preserve hidden values.
+            echo '<input type="hidden" name="giw_forgejo_url" value="' . esc_attr( $values['forgejo_url'] ) . '" />';
+            echo '<input type="hidden" name="giw_forgejo_access_token" value="' . esc_attr( $values['forgejo_access_token'] ) . '" />';
+
+        }
 
         echo '</tbody>';
         echo '</table>';
@@ -404,7 +626,7 @@ class GIW_Admin{
         echo '</form>';
 
     }
-    
+
     public static function save_repo_settings(){
 
         if( $_POST && check_admin_referer( 'giw_edit_nonce' ) ){
@@ -449,7 +671,7 @@ class GIW_Admin{
     public static function save_general_settings(){
 
         if( $_POST && check_admin_referer( 'giw_gs_nonce' ) ){
-            
+
             $defaults = Git_It_Write::default_general_settings();
             $p = wp_parse_args( self::clean_post(), $defaults );
 
@@ -460,8 +682,15 @@ class GIW_Admin{
                 $values[ $field ] = isset( $p[ $form_field ] ) ? sanitize_text_field( $p[ $form_field ] ) : $default;
             }
 
+            $old_settings = Git_It_Write::general_settings();
+
             if( update_option( 'giw_general_settings', $values ) ){
                 self::print_notice( 'Successfully saved the changes !' );
+
+                // Reschedule cron if interval changed.
+                if( class_exists( 'GIW_Sync' ) && $old_settings['sync_interval'] !== $values['sync_interval'] ){
+                    GIW_Sync::reschedule( $values['sync_interval'] );
+                }
             }else{
                 self::print_notice( 'Failed to save the settings !', 'error' );
             }
@@ -475,6 +704,16 @@ class GIW_Admin{
         echo '<div class="side_card">';
         echo '<h2><span class="dashicons dashicons-info"></span> Git it Write - Forgejo</h2>';
         echo '<p>Publish markdown files from a Forgejo repository as WordPress posts. Supports automatic sync via webhooks.</p>';
+
+        if( Git_It_Write::is_local_mode() ){
+            echo '<hr/>';
+            echo '<p><strong>Mode:</strong> Local File System</p>';
+            $next = wp_next_scheduled( 'giw_cron_sync' );
+            if( $next ){
+                echo '<p><strong>Next sync:</strong> ' . esc_html( human_time_diff( $next ) ) . '</p>';
+            }
+        }
+
         echo '</div>';
 
     }
@@ -483,7 +722,7 @@ class GIW_Admin{
     }
 
     public static function link( $action = false, $id = false, $more = array() ){
-        
+
         $params[ 'page' ] = 'git-it-write';
         if( $action ) $params[ 'action' ] = $action;
         if( $id ) $params[ 'id' ] = $id;
@@ -491,7 +730,7 @@ class GIW_Admin{
         $params = array_merge( $params, $more );
 
         return add_query_arg( $params, admin_url( 'options-general.php' ) );
-        
+
     }
 
     public static function print_notice( $msg = '', $type = 'success' ){
@@ -503,18 +742,18 @@ class GIW_Admin{
     }
 
     public static function clean_get(){
-        
+
         foreach( $_GET as $k=>$v ){
             $_GET[$k] = sanitize_text_field( $v );
         }
 
         return $_GET;
     }
-    
+
     public static function clean_post(){
-        
+
         return stripslashes_deep( $_POST );
-        
+
     }
 
 }

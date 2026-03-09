@@ -75,6 +75,34 @@ class GIW_Publish_Handler{
 
     }
 
+    /**
+     * Publish by local directory name (for local mode / webhook / CLI).
+     *
+     * @param string $dir_name  The directory name within base_directory.
+     * @param bool   $force     Force full sync.
+     * @return array|false
+     */
+    public static function publish_by_dir_name( $dir_name, $force = false ){
+
+        $settings = Git_It_Write::general_settings();
+        $base_dir = isset( $settings['base_directory'] ) ? $settings['base_directory'] : '';
+
+        if( empty( $base_dir ) ){
+            GIW_Utils::log( 'publish_by_dir_name: base_directory not configured' );
+            return false;
+        }
+
+        $repo = GIW_Discovery::find( $base_dir, $dir_name );
+
+        if( !$repo ){
+            GIW_Utils::log( 'publish_by_dir_name: repo not found — ' . $dir_name );
+            return false;
+        }
+
+        return GIW_Sync::sync_repo( $repo, $force );
+
+    }
+
 }
 
 ?>

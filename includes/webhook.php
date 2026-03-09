@@ -77,6 +77,27 @@ class GIW_Webhook{
 
         $repo_full_name = $json[ 'repository' ][ 'full_name' ];
 
+        // Local mode: extract repo name and sync from filesystem.
+        if( Git_It_Write::is_local_mode() ){
+            // full_name is like "org/repo-name", extract the repo part.
+            $parts = explode( '/', $repo_full_name );
+            $repo_name = end( $parts );
+
+            GIW_Utils::log( 'Webhook local mode: syncing repo [' . $repo_name . ']' );
+
+            $result = GIW_Publish_Handler::publish_by_dir_name( $repo_name );
+
+            if( !$result ){
+                // Try with full_name replaced slashes (org-repo pattern).
+                GIW_Utils::log( 'Webhook: repo not found by name, trying full_name match' );
+                $result = GIW_Publish_Handler::publish_by_dir_name( str_replace( '/', '-', $repo_full_name ) );
+            }
+
+            GIW_Utils::log( 'Successfully honored webhook event (local mode).' );
+            return $result ? $result : self::error( 'repo_not_found', 'Repository not found in base_directory', array( 'status' => 404 ) );
+        }
+
+        // Legacy API mode.
         $result = GIW_Publish_Handler::publish_by_repo_full_name( $repo_full_name );
 
         GIW_Utils::log( 'Successfully honored webhook event.' );

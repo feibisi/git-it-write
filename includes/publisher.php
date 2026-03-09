@@ -39,7 +39,7 @@ class GIW_Publisher{
 
     public $allowed_file_types = array();
 
-    public function __construct( GIW_Repository $repository, $repo_config ){
+    public function __construct( $repository, $repo_config ){
 
         $this->repository = $repository;
         $this->post_type = $repo_config[ 'post_type' ];
@@ -245,6 +245,18 @@ class GIW_Publisher{
                 unstick_post( $new_post_id );
             }
 
+            // Write SEO meta fields if present in front matter.
+            if( $item_props && !empty( $front_matter ) ){
+                if( !empty( $front_matter['seo_title'] ) ){
+                    update_post_meta( $new_post_id, '_yoast_wpseo_title', sanitize_text_field( $front_matter['seo_title'] ) );
+                    update_post_meta( $new_post_id, 'rank_math_title', sanitize_text_field( $front_matter['seo_title'] ) );
+                }
+                if( !empty( $front_matter['seo_description'] ) ){
+                    update_post_meta( $new_post_id, '_yoast_wpseo_metadesc', sanitize_text_field( $front_matter['seo_description'] ) );
+                    update_post_meta( $new_post_id, 'rank_math_description', sanitize_text_field( $front_matter['seo_description'] ) );
+                }
+            }
+
             $stat_key = $new_post_id == $post_id ? 'updated' : 'new';
             $this->stats[ 'posts' ][ $stat_key ][ $new_post_id ] = get_post_permalink( $new_post_id );
 
@@ -399,6 +411,43 @@ class GIW_Publisher{
      * to honor authentication while fetching image data with GET from private repositories
      */
     public function upload_image( $image_props, $post_id = 0, $desc = null, $return_type = 'html' ) {
+
+        // Local mode: read directly from disk.
+        if( !empty( $image_props['local_path'] ) && is_readable( $image_props['local_path'] ) ){
+
+            $local_path = $image_props['local_path'];
+            $file_info  = pathinfo( $local_path );
+            $extension  = strtolower( $file_info['extension'] ?? '' );
+
+            $allowed_extensions = array( 'jpg', 'jpeg', 'jpe', 'png', 'gif', 'webp' );
+            if( !in_array( $extension, $allowed_extensions ) ){
+                return new WP_Error( 'image_sideload_failed', 'Unsupported image format.' );
+            }
+
+            $file_array = array();
+            $file_array['name']     = basename( $local_path );
+            $file_array['tmp_name'] = $local_path;
+
+            // Copy to temp so media_handle_sideload can move it.
+            $temp_file_path = wp_tempnam( $file_array['name'] );
+            copy( $local_path, $temp_file_path );
+            $file_array['tmp_name'] = $temp_file_path;
+
+            $id = media_handle_sideload( $file_array, $post_id, $desc );
+
+            if( is_wp_error( $id ) ){
+                @unlink( $temp_file_path );
+                return $id;
+            }
+
+            add_post_meta( $id, '_source_url', $local_path );
+
+            if( 'id' === $return_type ) return $id;
+            $src = wp_get_attachment_url( $id );
+            if( 'src' === $return_type ) return $src;
+            $alt = isset( $desc ) ? esc_attr( $desc ) : '';
+            return "<img src='$src' alt='$alt' />";
+        }
 
         $file = $image_props['raw_url'];
 
