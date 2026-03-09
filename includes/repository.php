@@ -28,13 +28,13 @@ class GIW_Repository{
 
         $general_settings = Git_It_Write::general_settings();
 
-        $username = $general_settings[ 'github_username' ];
-        $access_token = $general_settings[ 'github_access_token' ];
+        $access_token = $general_settings[ 'forgejo_access_token' ];
         $args = array(
             'headers' => array(
-                'Authorization' => 'Basic ' . base64_encode($username . ':' . $access_token),
+                'Authorization' => 'token ' . $access_token,
+                'Accept' => 'application/json',
             ),
-        ); 
+        );
 
         $response = wp_remote_get( $url, $args );
 
@@ -58,15 +58,18 @@ class GIW_Repository{
     }
 
     public function tree_url(){
-        return 'https://api.github.com/repos/' . $this->user . '/' . $this->repo . '/git/trees/' . $this->branch . '?recursive=1';
+        $base = rtrim( Git_It_Write::general_settings()[ 'forgejo_url' ], '/' );
+        return $base . '/api/v1/repos/' . $this->user . '/' . $this->repo . '/git/trees/' . $this->branch . '?recursive=1';
     }
 
     public function raw_url( $file_path ){
-        return 'https://raw.githubusercontent.com/' . $this->user . '/' . $this->repo . '/' . $this->branch . '/' . $file_path;
+        $base = rtrim( Git_It_Write::general_settings()[ 'forgejo_url' ], '/' );
+        return $base . '/' . $this->user . '/' . $this->repo . '/raw/branch/' . $this->branch . '/' . $file_path;
     }
 
     public function github_url( $file_path ){
-        return 'https://github.com/' . $this->user . '/' . $this->repo . '/blob/' . $this->branch . '/' . $file_path;
+        $base = rtrim( Git_It_Write::general_settings()[ 'forgejo_url' ], '/' );
+        return $base . '/' . $this->user . '/' . $this->repo . '/src/branch/' . $this->branch . '/' . $file_path;
     }
 
     public function add_to_structure( $structure, $path_split, $item ){
@@ -120,7 +123,7 @@ class GIW_Repository{
         }
 
         if( !property_exists( $data, 'tree' ) ){
-            GIW_Utils::log( 'Repository not found on Github! ['. $tree_url .']. Error message [' . ( property_exists( $data, 'message' ) ? $data->message : '' ) . ']' );
+            GIW_Utils::log( 'Repository not found on Forgejo! ['. $tree_url .']. Error message [' . ( property_exists( $data, 'message' ) ? $data->message : '' ) . ']' );
             return false;
         }
 

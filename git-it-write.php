@@ -1,8 +1,8 @@
 <?php
 /*
-Plugin Name: Git it Write
-Plugin URI: https://www.aakashweb.com/wordpress-plugins/git-it-write/
-Description: Publish markdown files present in a Github repository as posts to WordPress automatically
+Plugin Name: Git it Write - Forgejo
+Plugin URI: https://feicode.com/WenPai-org/git-it-write
+Description: Publish markdown files present in a Forgejo repository as posts to WordPress automatically
 Author: Aakash Chakravarthy
 Author URI: https://www.aakashweb.com/
 Version: 2.0
@@ -52,8 +52,8 @@ final class Git_It_Write{
     public static function default_general_settings(){
         return array(
             'webhook_secret' => '',
-            'github_username' => '',
-            'github_access_token' => ''
+            'forgejo_url' => '',
+            'forgejo_access_token' => ''
         );
     }
 

@@ -198,16 +198,16 @@ class GIW_Admin{
         echo '<tbody>';
 
         echo '<tr>';
-            echo '<td style="width: 300px">GitHub username/owner</td>';
+            echo '<td style="width: 300px">Forgejo owner/organization</td>';
             echo '<td><input type="text" name="giw_username" value="' . esc_attr( $values[ 'username' ] ) . '" required="required" />';
-            echo '<p class="description">The username of the GitHub repository</p>';
+            echo '<p class="description">The owner or organization name on the Forgejo instance</p>';
             echo '</td>';
         echo '</tr>';
 
         echo '<tr>';
             echo '<td>Repository name</td>';
             echo '<td><input type="text" name="giw_repository" value="' . esc_attr( $values[ 'repository' ] ) . '" required="required" />';
-            echo '<p class="description">The name of the GitHub repository to pull and publish posts from</p>';
+            echo '<p class="description">The name of the Forgejo repository to pull and publish posts from</p>';
             echo '</td>';
         echo '</tr>';
 
@@ -247,7 +247,7 @@ class GIW_Admin{
                 'teeny' => true,
                 'textarea_rows' => 4
             ));
-            echo '<p class="description">The template of the post content. Use any text, HTML, shortcode you would like to be added to all the posts when they are published. Supported placeholder <code>%%content%%</code> (The HTML of the pulled post). Use shortcode <code>[giw_edit_link]</code> to insert a link of the source GitHub file to edit and collaborate. You might need to "Pull all the files" to update the post if the template is changed.</p>';
+            echo '<p class="description">The template of the post content. Use any text, HTML, shortcode you would like to be added to all the posts when they are published. Supported placeholder <code>%%content%%</code> (The HTML of the pulled post). Use shortcode <code>[giw_edit_link]</code> to insert a link of the source file on Forgejo to edit and collaborate. You might need to "Pull all the files" to update the post if the template is changed.</p>';
             echo '</td>';
         echo '</tr>';
 
@@ -302,7 +302,7 @@ class GIW_Admin{
 
         $id = $g[ 'id' ];
 
-        echo '<h2>Pull posts from GitHub for [' . esc_html( $id ) . ']</h2>';
+        echo '<h2>Pull posts from Forgejo for [' . esc_html( $id ) . ']</h2>';
 
         echo '<table class="widefat striped">';
         echo '<tbody>
@@ -375,24 +375,23 @@ class GIW_Admin{
         echo '<tr>';
             echo '<td style="width: 200px">Webhook secret</td>';
             echo '<td><input type="password" class="webhook_secret" name="giw_webhook_secret" value="' . esc_attr( $values[ 'webhook_secret' ] ) . '" autocomplete="new-password" /> &nbsp;<button class="button">Toggle view</button>';
-            echo '<p class="description">Go to GitHub repository settings --> Webhook and add a webhook for the payload URL <code>' . esc_html( rest_url( '/giw/v1/publish' ) ) . '</code> if you would like to automatically publish the changes whenever repository is updated.</p>';
+            echo '<p class="description">Go to Forgejo repository settings &rarr; Webhooks and add a webhook for the payload URL <code>' . esc_html( rest_url( '/giw/v1/publish' ) ) . '</code> if you would like to automatically publish the changes whenever repository is updated.</p>';
             echo '<p class="description">Select content-type as <code>application/json</code> and enter a secret text. Provide the same secret text in the above field. Select "Just the push event" for the webhook trigger. Make sure all the repositories you would like to automatically update have the same payload URL and the secret.</p>';
             echo '</td>';
         echo '</tr>';
 
-        echo '<tr><td colspan="2"><h4>Authentication</h4></td></tr>';
+        echo '<tr><td colspan="2"><h4>Forgejo Connection</h4></td></tr>';
 
         echo '<tr>';
-            echo '<td>GitHub Username</td>';
-            echo '<td><input type="text" name="giw_github_username" value="' . esc_attr( $values[ 'github_username' ] ) . '" />';
-            echo '<p class="description">Your GitHub username for authenticating API calls.</p></td>';
+            echo '<td>Forgejo URL</td>';
+            echo '<td><input type="text" name="giw_forgejo_url" value="' . esc_attr( $values[ 'forgejo_url' ] ) . '" placeholder="https://feicode.com" />';
+            echo '<p class="description">The URL of your Forgejo instance (e.g. <code>https://feicode.com</code>)</p></td>';
         echo '</tr>';
 
         echo '<tr>';
-            echo '<td>GitHub Access token</td>';
-            echo '<td><input type="password" name="giw_github_access_token" value="' . esc_attr( $values[ 'github_access_token' ] ) . '" /> &nbsp;<button class="button">Toggle view</button>';
-            echo '<p class="description">Create an access token by following <a href="https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/creating-a-personal-access-token#creating-a-token" target="_blank">the instructions here.</a> Select <code>repo -> public_repo</code> under scopes and generate a token.
-            </p></td>';
+            echo '<td>Forgejo Access Token</td>';
+            echo '<td><input type="password" name="giw_forgejo_access_token" value="' . esc_attr( $values[ 'forgejo_access_token' ] ) . '" /> &nbsp;<button class="button">Toggle view</button>';
+            echo '<p class="description">Create an access token in your Forgejo instance under Settings &rarr; Applications &rarr; Generate Token. Select <code>read:repository</code> scope.</p></td>';
         echo '</tr>';
 
         echo '</tbody>';
@@ -474,42 +473,13 @@ class GIW_Admin{
     public static function sidebar(){
 
         echo '<div class="side_card">';
-        echo '<h2><span class="dashicons dashicons-info"></span> Get updates</h2>';
-        echo '<p>Get updates on the WordPress plugins, tips and tricks to enhance your WordPress experience. No spam.</p>';
-
-    echo '<form class="subscribe_form" action="https://aakashweb.us19.list-manage.com/subscribe/post?u=b7023581458d048107298247e&amp;id=ef5ab3c5c4" method="post" name="mc-embedded-subscribe-form" target="_blank" novalidate>
-        <input type="text" value="' . esc_attr( get_option( 'admin_email' ) ) . '" name="EMAIL" class="required subscribe_email_box" id="mce-EMAIL" placeholder="Your email address">
-        <div style="position: absolute; left: -5000px;" aria-hidden="true"><input type="text" name="b_b7023581458d048107298247e_ef5ab3c5c4" tabindex="-1" value=""></div>
-        <input type="submit" value="Subscribe" name="subscribe" id="mc-embedded-subscribe" class="button subscribe_btn">
-    </form>
-    
-    <div class="follow_btns">
-    <a href="https://twitter.com/intent/follow?screen_name=aakashweb" target="_blank" class="button twitter_btn"><span class="dashicons dashicons-twitter"></span> Follow on Twitter</a>
-    <a href="https://www.facebook.com/aakashweb/" target="_blank" class="button facebook_btn"><span class="dashicons dashicons-facebook-alt"></span> on Facebook</a>
-    <a href="https://www.aakashweb.com/wordpress-plugins/" target="_blank" class="button"><span class="dashicons dashicons-arrow-right-alt2"></span> More WordPress plugins</a>
-    </div>
-    ';
-
+        echo '<h2><span class="dashicons dashicons-info"></span> Git it Write - Forgejo</h2>';
+        echo '<p>Publish markdown files from a Forgejo repository as WordPress posts. Supports automatic sync via webhooks.</p>';
         echo '</div>';
-
-        echo '<div class="side_card">';
-        echo '<h2><span class="dashicons dashicons-sos"></span> Help &amp; Support</h2>';
-        echo '<p>Got any issue or not sure how to achieve what you are looking for with the plugin or have any idea or missing feature ? Let me know. Please post a topic in the forum for an answer.</p>';
-        echo '<a class="cta_link" href="https://www.aakashweb.com/forum/discuss/wordpress-plugins/git-it-write/" target="_blank">Visit the support forum <span class="dashicons dashicons-arrow-right-alt"></span></a>';
-        echo '<a class="cta_link" href="https://www.aakashweb.com/docs/git-it-write/" target="_blank">See plugin documentation <span class="dashicons dashicons-arrow-right-alt"></span></a>';
-        echo '</div>';
-
-        echo '<p><a href="https://github.com/vaakash/git-it-write" class="button side_btn" target="_blank"><span class="dashicons dashicons-editor-code"></span> Contribute on GitHub</a></p>';
-
-        echo '<p><a href="https://twitter.com/intent/tweet?hashtags=wordpress,markdown,github&related=aakashweb&text=Check%20it%20out%20-%20%22Git%20it%20Write%22%20a%20new%20WordPress%20plugin%20to%20publish%20posts%20from%20GitHub%20using%20markdown%20files%20and%20allow%20people%20to%20collaborate%20%E2%9C%8D%20https://wordpress.org/plugins/git-it-write/" class="button side_btn" target="_blank"><span class="dashicons dashicons-share"></span> Share with friends</a></p>';
 
     }
 
     public static function toolbar_extra(){
-        echo '<span class="extra">';
-        echo '<a href="https://www.paypal.me/vaakash/6" target="_blank" class="button">☕ Buy me a Coffee !</a>';
-        echo '<a href="https://wordpress.org/support/plugin/git-it-write/reviews/?rate=5#new-post" target="_blank" class="button">⭐ Rate this plugin</a>';
-        echo '</span>';
     }
 
     public static function link( $action = false, $id = false, $more = array() ){

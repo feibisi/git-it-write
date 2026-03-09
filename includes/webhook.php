@@ -18,8 +18,8 @@ class GIW_Webhook{
 
     public static function handle_webhook( WP_REST_Request $req ){
 
-        if( $req->get_header( 'X-GitHub-Delivery' ) ){
-            GIW_Utils::log('Got webhook delivery ' . $req->get_header( 'X-GitHub-Delivery' ) );
+        if( $req->get_header( 'X-Gitea-Delivery' ) ){
+            GIW_Utils::log('Got webhook delivery ' . $req->get_header( 'X-Gitea-Delivery' ) );
         }
 
         // User agent check
@@ -27,26 +27,27 @@ class GIW_Webhook{
             return self::error( 'no_user_agent', 'No user agent', array( 'status' => 401 ) );
         }
 
-        if( strpos( $req->get_header( 'User-Agent' ), 'GitHub-Hookshot' ) === false ){
+        $ua = $req->get_header( 'User-Agent' );
+        if( strpos( $ua, 'Gitea' ) === false && strpos( $ua, 'Forgejo' ) === false ){
             return self::error( 'who_are_you', 'Who are you ?', array( 'status' => 403 ) );
         }
 
-        // Github event check
-        if( !$req->get_header( 'X-GitHub-Event' ) ){
+        // Forgejo event check
+        if( !$req->get_header( 'X-Gitea-Event' ) ){
             return self::error( 'no_event', 'No event', array( 'status' => 400 ) );
         }
 
-        $event = $req->get_header( 'X-GitHub-Event' );
+        $event = $req->get_header( 'X-Gitea-Event' );
         if( !in_array( $event, array( 'ping', 'push' ) ) ){
             return self::error( 'unsupported_event', 'Unsupported event', array( 'status' => 400 ) );
         }
 
-        // Check signature
-        if( !$req->get_header( 'X-Hub-Signature' ) ){
+        // Check signature (Forgejo uses HMAC-SHA256 via X-Gitea-Signature)
+        if( !$req->get_header( 'X-Gitea-Signature' ) ){
             return self::error( 'no_secret_configured', 'No secret configured', array( 'status' => 401 ) );
         }
 
-        $got_signature = $req->get_header( 'X-Hub-Signature' );
+        $got_signature = $req->get_header( 'X-Gitea-Signature' );
 
         $settings = Git_It_Write::general_settings();
         $secret = trim( $settings[ 'webhook_secret' ] );
@@ -55,7 +56,7 @@ class GIW_Webhook{
             return self::error( 'no_server_secret', 'No secret configured on server', array( 'status' => 500 ) );
         }
 
-        if( !hash_equals( 'sha1=' . hash_hmac( 'sha1', $req->get_body(), $secret ), $got_signature ) ){
+        if( !hash_equals( hash_hmac( 'sha256', $req->get_body(), $secret ), $got_signature ) ){
             return self::error( 'signature_mismatch', 'Signature mismatch', array( 'status' => 400 ) );
         }
 
